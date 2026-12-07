@@ -1,7 +1,7 @@
 use binar::matrix::tiny_matrix::{tiny_matrix_from_bitmatrix, tiny_matrix_rref};
 use binar::matrix::{
     AlignedBitMatrix, AlignedEchelonForm as EchelonForm, complete_to_full_rank_row_basis, directly_summed,
-    kernel_basis_matrix, row_stacked,
+    kernel_basis_matrix, rank_of_sparse_rows, row_stacked,
 };
 use binar::vec::AlignedBitVec;
 use binar::{BitBlock, BitLength, Bitwise, BitwiseMut, BitwisePairMut, IndexSet};
@@ -1085,4 +1085,72 @@ fn ones_clears_padding_across_word_boundaries() {
         rebuilt.hash(&mut h2);
         assert_eq!(h1.finish(), h2.finish(), "hash mismatch for columns={columns}");
     }
+}
+
+fn random_matrix_with_density(row_count: usize, column_count: usize, density: f64, seed: u64) -> AlignedBitMatrix {
+    let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+    let mut matrix = AlignedBitMatrix::zeros(row_count, column_count);
+    for row in 0..row_count {
+        for column in 0..column_count {
+            if rng.random_bool(density) {
+                matrix.set((row, column), true);
+            }
+        }
+    }
+    matrix
+}
+
+proptest! {
+    #[test]
+    fn rank_matches_echelonize(
+        row_count in 0..80usize,
+        column_count in 0..1200usize,
+        density in prop::sample::select(vec![0.0, 0.002, 0.01, 0.1, 0.5, 0.9]),
+        seed in any::<u64>(),
+    ) {
+        let matrix = random_matrix_with_density(row_count, column_count, density, seed);
+        let expected = matrix.clone().echelonize().len();
+        assert_eq!(matrix.rank(), expected);
+        assert_eq!(rank_of_sparse_rows(&matrix.sparse_rows(), column_count).unwrap(), expected);
+    }
+
+    #[test]
+    fn rank_of_repeated_rows_matches_echelonize(
+        rows in prop::collection::vec(0..8usize, 0..40),
+        column_count in 1..700usize,
+        seed in any::<u64>(),
+    ) {
+        // Rows drawn from a small pool force many collisions and zero rows.
+        let pool = random_matrix_with_density(8, column_count, 0.05, seed);
+        let mut matrix = AlignedBitMatrix::zeros(rows.len(), column_count);
+        for (row_index, &pool_index) in rows.iter().enumerate() {
+            for column in pool.row(pool_index).support() {
+                matrix.set((row_index, column), true);
+            }
+        }
+        let expected = matrix.clone().echelonize().len();
+        assert_eq!(matrix.rank(), expected);
+        assert_eq!(rank_of_sparse_rows(&matrix.sparse_rows(), column_count).unwrap(), expected);
+    }
+}
+
+#[test]
+fn rank_is_unchanged_by_input() {
+    let matrix = AlignedBitMatrix::from_str("110|011|101").unwrap();
+    let copy = matrix.clone();
+    assert_eq!(matrix.rank(), 2);
+    assert_eq!(matrix, copy);
+}
+
+#[test]
+fn rank_of_sparse_rows_rejects_out_of_bounds_columns() {
+    let rows = vec![IndexSet::from_iter([0, 3]), IndexSet::from_iter([5])];
+    assert!(rank_of_sparse_rows(&rows, 5).is_err());
+    assert_eq!(rank_of_sparse_rows(&rows, 6).unwrap(), 2);
+}
+
+#[test]
+fn rank_of_sparse_rows_handles_empty_input() {
+    assert_eq!(rank_of_sparse_rows(&[], 10).unwrap(), 0);
+    assert_eq!(rank_of_sparse_rows(&[IndexSet::new(), IndexSet::new()], 0).unwrap(), 0);
 }

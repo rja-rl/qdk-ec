@@ -2,6 +2,7 @@ mod aligned_bitmatrix;
 mod bitmatrix;
 mod column;
 mod m4ri;
+mod rank;
 pub mod tiny_matrix;
 pub mod transpose_kernel;
 
@@ -40,3 +41,4 @@ pub use bitmatrix::{
     complete_to_full_rank_row_basis as bitmatrix_complete_to_full_rank_row_basis, row_stacked as bitmatrix_row_stacked,
 };
 pub use column::Column;
+pub use rank::rank_of_sparse_rows;

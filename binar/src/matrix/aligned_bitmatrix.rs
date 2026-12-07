@@ -780,9 +780,19 @@ impl AlignedBitMatrix {
         rank_profile
     }
 
+    /// The rank over GF(2).
+    ///
+    /// Rows are inserted one at a time into a basis keyed by leading (lowest)
+    /// set bit. A row whose leading bit is new joins the basis without being
+    /// copied; a row that collides is copied from its leading block onwards
+    /// and has the basis row owning that bit added until it finds a new
+    /// pivot or reduces to zero. This is forward elimination only: no matrix
+    /// is echelonized, there is no back-substitution and no column scan. On
+    /// sparse, local parity-check matrices most rows join the basis after few
+    /// or no XORs.
     #[must_use]
     pub fn rank(&self) -> usize {
-        self.clone().echelonize().len()
+        super::rank::rank_of_matrix(self)
     }
 
     /// Computes a basis for `V ∩ W` where `V` and `W` are the row spaces of
